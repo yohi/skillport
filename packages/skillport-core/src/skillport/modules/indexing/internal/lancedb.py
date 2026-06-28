@@ -113,10 +113,11 @@ class IndexStore:
         if self.config.embedding_provider == "openai" and not self.config.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when embedding_provider='openai'")
 
-        skills_dir = self.config.skills_dir
-        if not skills_dir.exists():
+        skills_dirs = self.config.skills_dirs
+        any_exists = any(d.exists() for d in skills_dirs)
+        if not any_exists:
             print(
-                f"Skills dir not found: {skills_dir}; dropping existing index if present",
+                f"Skills dirs not found: {skills_dirs}; dropping existing index if present",
                 file=sys.stderr,
             )
             if self.table_name in self.db.list_tables().tables:
@@ -128,24 +129,27 @@ class IndexStore:
         tags_present = False
         ids_seen: set[str] = set()
 
-        def _iter_skill_dirs(base: Path):
+        def _iter_skill_dirs(bases: list[Path]):
             seen: set[Path] = set()
-            for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
-                for skill_md in base.glob(pattern):
-                    skill_dir = skill_md.parent
-                    if skill_dir in seen:
-                        continue
-                    seen.add(skill_dir)
-                    rel = skill_dir.relative_to(base)
-                    if len(rel.parts) > 2:
-                        print(
-                            f"Skipping deep skill path (>2 levels): {skill_dir}",
-                            file=sys.stderr,
-                        )
-                        continue
-                    yield skill_dir
+            for base in bases:
+                if not base.exists():
+                    continue
+                for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
+                    for skill_md in base.glob(pattern):
+                        skill_dir = skill_md.parent
+                        if skill_dir in seen:
+                            continue
+                        seen.add(skill_dir)
+                        rel = skill_dir.relative_to(base)
+                        if len(rel.parts) > 2:
+                            print(
+                                f"Skipping deep skill path (>2 levels): {skill_dir}",
+                                file=sys.stderr,
+                            )
+                            continue
+                        yield skill_dir, base
 
-        for skill_path in _iter_skill_dirs(skills_dir):
+        for skill_path, base_dir in _iter_skill_dirs(skills_dirs):
             skill_md = skill_path / "SKILL.md"
             content = skill_md.read_text(encoding="utf-8")
             line_count = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
@@ -185,7 +189,7 @@ class IndexStore:
             elif isinstance(tags, str):
                 tags_norm = [normalize_token(tags)]
 
-            rel = skill_path.relative_to(skills_dir)
+            rel = skill_path.relative_to(base_dir)
             if len(rel.parts) == 1:
                 skill_id = rel.parts[0]
             elif len(rel.parts) == 2:

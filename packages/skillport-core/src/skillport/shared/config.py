@@ -38,7 +38,7 @@ class CommaListEnvSettingsSource(EnvSettingsSource):
     def prepare_field_value(
         self, field_name: str, field: FieldInfo, value: Any, value_is_complex: bool
     ) -> Any:
-        # For list[str] fields, parse comma-separated or JSON
+        # For list[str] or list[Path] fields, parse comma-separated or JSON
         if value is not None and isinstance(value, str):
             origin = getattr(field.annotation, "__origin__", None)
             if origin is list:
@@ -86,7 +86,12 @@ class Config(BaseSettings):
     # Paths
     skills_dir: Path = Field(
         default=SKILLPORT_HOME / "skills",
-        description="Directory containing skill definitions",
+        description="Primary directory containing skill definitions",
+    )
+    skills_dirs: list[Path] = Field(
+        default_factory=list,
+        validation_alias="SKILLPORT_SKILLS_DIR",
+        description="List of all directories containing skill definitions",
     )
     db_path: Path | None = Field(
         default=None,
@@ -177,28 +182,43 @@ class Config(BaseSettings):
 
     @field_validator("skills_dir", "db_path", "meta_dir", mode="before")
     @classmethod
-    def expand_path(cls, value: str | Path):
+    def expand_other_paths(cls, value: Any):
         if value is None:
             return None
         return _expanduser_cross_platform(value).resolve()
 
+    @field_validator("skills_dirs", mode="before")
+    @classmethod
+    def expand_skills_dirs(cls, value: Any):
+        if value is None:
+            return None
+        if isinstance(value, list):
+            return [_expanduser_cross_platform(v).resolve() for v in value]
+        return [_expanduser_cross_platform(value).resolve()]
+
     @staticmethod
-    def _slug_for_skills_dir(skills_dir: Path) -> str:
+    def _slug_for_skills_dir(skills_dirs: list[Path]) -> str:
         default_path = SKILLPORT_HOME / "skills"
-        if skills_dir == default_path:
+        if len(skills_dirs) == 1 and skills_dirs[0] == default_path:
             return "default"
-        digest = hashlib.sha1(str(skills_dir).encode("utf-8")).hexdigest()
+        paths_str = "|".join(sorted(str(p.resolve()) for p in skills_dirs))
+        digest = hashlib.sha1(paths_str.encode("utf-8")).hexdigest()
         return digest[:10]
 
     @model_validator(mode="after")
-    def validate_provider_keys(self):
+    def sync_and_validate(self) -> "Config":
+        if not self.skills_dirs:
+            object.__setattr__(self, "skills_dirs", [self.skills_dir])
+        else:
+            object.__setattr__(self, "skills_dir", self.skills_dirs[0])
+
         if self.embedding_provider == "openai" and not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when embedding_provider='openai'")
         return self
 
     def model_post_init(self, __context: Any) -> None:
         # Derive db_path/meta_dir when not specified
-        slug = self._slug_for_skills_dir(self.skills_dir)
+        slug = self._slug_for_skills_dir(self.skills_dirs)
 
         db_path = self.db_path
         if db_path is None:
@@ -231,6 +251,18 @@ class Config(BaseSettings):
 
         data.update(kwargs)
         return Config(**data)
+
+    def get_skill_path(self, skill_id: str) -> Path:
+        """Get the path to a skill, looking in all configured directories.
+
+        Returns the path where the skill exists, or falls back to the first configured
+        directory (the writeable primary directory) if it doesn't exist.
+        """
+        for root in self.skills_dirs:
+            path = root / skill_id
+            if path.exists() and path.is_dir():
+                return path
+        return self.skills_dirs[0] / skill_id
 
 
 __all__ = ["Config", "SKILLPORT_HOME", "MAX_SKILLS"]

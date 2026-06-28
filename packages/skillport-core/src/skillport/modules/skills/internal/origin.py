@@ -73,10 +73,10 @@ def prune_orphan_origins(*, config: Config) -> list[str]:
         # Only touch entries that belong to the same skills_dir to avoid
         # accidentally pruning other catalogs.
         origin_skills_dir = origin.get("skills_dir")
-        if origin_skills_dir and Path(origin_skills_dir).resolve() != config.skills_dir:
+        if origin_skills_dir and Path(origin_skills_dir).resolve() not in [p.resolve() for p in config.skills_dirs]:
             continue
 
-        skill_path = config.skills_dir / skill_id
+        skill_path = config.get_skill_path(skill_id)
         if not skill_path.exists():
             removed.append(skill_id)
             data.pop(skill_id, None)

@@ -132,22 +132,37 @@ def _load_skill_info(skill_dir: Path) -> SkillInfo:
     return SkillInfo(name=name, source_path=skill_dir)
 
 
-def detect_skills(path: Path) -> list[SkillInfo]:
-    """Detect skills under the given path (root or one-level children)."""
-    if not path.exists():
-        raise FileNotFoundError(f"Source not found: {path}")
-    if not path.is_dir():
-        raise ValueError(f"Source must be a directory: {path}")
+def detect_skills(paths: list[Path] | Path) -> list[SkillInfo]:
+    """Detect skills under the given paths (root or one-level children)."""
+    if isinstance(paths, Path):
+        paths = [paths]
 
     skills: list[SkillInfo] = []
-    root_skill = path / "SKILL.md"
-    if root_skill.exists():
-        skills.append(_load_skill_info(path))
-        return skills
+    seen_names: set[str] = set()
 
-    for child in sorted(path.iterdir()):
-        if child.is_dir() and (child / "SKILL.md").exists():
-            skills.append(_load_skill_info(child))
+    for path in paths:
+        if not path.exists():
+            raise FileNotFoundError(f"Source not found: {path}")
+        if not path.is_dir():
+            raise ValueError(f"Source must be a directory: {path}")
+
+        path_skills: list[SkillInfo] = []
+        root_skill = path / "SKILL.md"
+        if root_skill.exists():
+            path_skills.append(_load_skill_info(path))
+        else:
+            for child in sorted(path.iterdir()):
+                if child.is_dir() and (child / "SKILL.md").exists():
+                    try:
+                        path_skills.append(_load_skill_info(child))
+                    except (FileNotFoundError, ValueError):
+                        pass
+
+        for s in path_skills:
+            if s.name not in seen_names:
+                seen_names.add(s.name)
+                skills.append(s)
+
     return skills
 
 
@@ -345,13 +360,18 @@ def add_local(
 
 
 def remove_skill(skill_id: str, *, config: Config) -> RemoveResult:
-    dest = config.skills_dir / skill_id
-    resolve_inside(config.skills_dir, skill_id)  # traversal guard
-    if not dest.exists():
+    removed_any = False
+    for root in config.skills_dirs:
+        try:
+            resolve_inside(root, skill_id)  # traversal guard
+            dest = root / skill_id
+            if dest.exists() and dest.is_dir():
+                shutil.rmtree(dest)
+                removed_any = True
+        except Exception:
+            continue
+    if not removed_any:
         return RemoveResult(
             success=False, skill_id=skill_id, message=f"Skill not found: {skill_id}"
         )
-    if not dest.is_dir():
-        return RemoveResult(success=False, skill_id=skill_id, message=f"Not a directory: {dest}")
-    shutil.rmtree(dest)
     return RemoveResult(success=True, skill_id=skill_id, message=f"Removed '{skill_id}'")

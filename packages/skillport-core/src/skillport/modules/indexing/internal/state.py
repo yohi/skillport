@@ -18,24 +18,31 @@ class IndexStateStore:
 
     # --- hashing ---
     def _hash_skills_dir(self) -> dict[str, Any]:
-        skills_dir = self.config.skills_dir
+        skills_dirs = self.config.skills_dirs
         entries: list[str] = []
+        seen_rels: set[str] = set()
 
-        if not skills_dir.exists():
-            return {"hash": "", "count": 0}
+        for base in skills_dirs:
+            if not base.exists():
+                continue
 
-        for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
-            for skill_md in skills_dir.glob(pattern):
-                try:
-                    st = skill_md.stat()
-                except FileNotFoundError:
-                    continue
-                try:
-                    body_digest = hashlib.sha1(skill_md.read_bytes()).hexdigest()
-                except Exception:
-                    body_digest = "err"
-                rel = skill_md.relative_to(skills_dir)
-                entries.append(f"{rel.as_posix()}:{st.st_mtime_ns}:{st.st_size}:{body_digest}")
+            for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
+                for skill_md in base.glob(pattern):
+                    rel = skill_md.relative_to(base)
+                    rel_str = rel.as_posix()
+                    if rel_str in seen_rels:
+                        continue
+                    seen_rels.add(rel_str)
+
+                    try:
+                        st = skill_md.stat()
+                    except FileNotFoundError:
+                        continue
+                    try:
+                        body_digest = hashlib.sha1(skill_md.read_bytes()).hexdigest()
+                    except Exception:
+                        body_digest = "err"
+                    entries.append(f"{rel_str}:{st.st_mtime_ns}:{st.st_size}:{body_digest}")
 
         entries.sort()
         joined = "|".join(entries)
@@ -140,9 +147,12 @@ class IndexStateStore:
             "previous": prev,
         }
 
-    def persist(self, state: dict[str, Any], *, skills_dir: Path, db_path: Path) -> None:
+    def persist(self, state: dict[str, Any], *, skills_dir: list[Path] | Path, db_path: Path) -> None:
         payload = dict(state)
         payload["built_at"] = datetime.now(timezone.utc).isoformat()
-        payload["skills_dir"] = str(skills_dir)
+        if isinstance(skills_dir, list):
+            payload["skills_dir"] = ",".join(str(p) for p in skills_dir)
+        else:
+            payload["skills_dir"] = str(skills_dir)
         payload["db_path"] = str(db_path)
         self._write_state(payload)

@@ -17,12 +17,18 @@ from ..theme import console, print_error, print_success, print_warning
 SCAN_EXCLUDE_NAMES = {"__pycache__", "node_modules"}
 
 
-def _scan_skills_from_path(target_path: Path) -> list[dict]:
+def _scan_skills_from_path(target_path: list[Path] | Path) -> list[dict]:
     """Scan skills from a path (single skill dir or parent dir with multiple skills).
 
     Uses rglob to recursively find all SKILL.md files, matching the behavior
     of the indexing logic in tracking.py.
     """
+    if isinstance(target_path, list):
+        skills = []
+        for tp in target_path:
+            skills.extend(_scan_skills_from_path(tp))
+        return skills
+
     skills = []
 
     if not target_path.exists():
@@ -100,7 +106,7 @@ def validate(
 
     if target is None:
         # No target: validate all skills from filesystem
-        skills = _scan_skills_from_path(config.skills_dir)
+        skills = _scan_skills_from_path(config.skills_dirs)
     elif _is_path_target(target):
         # Path target: scan from filesystem
         target_path = Path(target).expanduser().resolve()
@@ -113,10 +119,11 @@ def validate(
                 print_error(str(e))
             raise typer.Exit(code=1)
     else:
-        # Skill ID: resolve within skills_dir
         try:
-            skill_dir = resolve_inside(config.skills_dir, target)
-        except PermissionError:
+            skill_dir = config.get_skill_path(target)
+            if not skill_dir.exists() or not skill_dir.is_dir():
+                skill_dir = None
+        except Exception:
             skill_dir = None
 
         if skill_dir and (skill_dir / "SKILL.md").exists():

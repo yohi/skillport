@@ -45,7 +45,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--skills-dir",
         type=Path,
-        help="Override skills directory (CLI > env > default).",
+        action="append",
+        help="Override skills directory (CLI > env > default). Can be specified multiple times.",
     )
     parser.add_argument(
         "--db-path",
@@ -71,7 +72,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _build_config(args: argparse.Namespace) -> Config:
     overrides = {}
     if args.skills_dir:
-        overrides["skills_dir"] = args.skills_dir.expanduser().resolve()
+        overrides["skills_dir"] = [d.expanduser().resolve() for d in args.skills_dir]
     if args.db_path:
         overrides["db_path"] = args.db_path.expanduser().resolve()
     if args.embedding_provider:

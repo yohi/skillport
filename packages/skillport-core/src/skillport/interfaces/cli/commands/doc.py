@@ -118,7 +118,7 @@ def generate_skills_block(
             lines.append(f"  <description>{_escape_xml(desc)}</description>")
             # Add location for filesystem-based clients
             if config and config.skills_dir:
-                skill_path = config.skills_dir / skill_id / "SKILL.md"
+                skill_path = config.get_skill_path(skill_id) / "SKILL.md"
                 if skill_path.exists():
                     lines.append(f"  <location>{_escape_xml(str(skill_path))}</location>")
             lines.append("</skill>")
@@ -245,7 +245,7 @@ def doc(
     if isinstance(obj, Config):
         config = obj
     else:
-        config = Config(skills_dir=project_config.skills_dir)
+        config = Config(skills_dirs=project_config.skills_dirs)
 
     # Get all skills
     result = list_skills_fs(config=config, limit=1000)

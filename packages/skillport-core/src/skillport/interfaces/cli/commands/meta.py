@@ -117,8 +117,10 @@ def _resolve_targets(
         if not skill_id.strip():
             continue
         try:
-            skill_dir = resolve_inside(config.skills_dir, skill_id)
-        except PermissionError as exc:
+            skill_dir = config.get_skill_path(skill_id)
+            if not skill_dir.exists() or not skill_dir.is_dir():
+                raise FileNotFoundError(f"Skill '{skill_id}' not found")
+        except Exception as exc:
             errors.append((skill_id, str(exc)))
             continue
         targets.append(Target(skill_id=skill_id, path=skill_dir / "SKILL.md"))
