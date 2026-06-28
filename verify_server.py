@@ -92,6 +92,31 @@ async def run_test():
                     print(f"❌ load_skill failed: {e}")
                     return
 
+                # 4.5. Test Prompts (dynamic use_skill_<id> prompts)
+                print("\n--- Testing Dynamic Prompts ---")
+                try:
+                    # List Prompts
+                    prompts = await session.list_prompts()
+                    prompt_names = [p.name for p in prompts.prompts]
+                    print(f"✅ Found Prompts: {prompt_names}")
+                    
+                    expected_prompt = "use_skill_hello_world"
+                    if expected_prompt not in prompt_names:
+                        print(f"❌ Missing prompt: {expected_prompt}")
+                        return
+
+                    # Get Prompt (arguments are not needed as they are individual prompts)
+                    prompt_result = await session.get_prompt(expected_prompt)
+                    # Get the message text from prompt result
+                    msg_text = prompt_result.messages[0].content.text
+                    print(f"✅ Get Prompt '{expected_prompt}' Result (Content length: {len(msg_text)})")
+                    print(f"Prompt Content Preview: {msg_text[:100]}...")
+                except Exception as e:
+                    print(f"❌ Dynamic Prompts validation failed: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    return
+
                 # 5. read_skill_file - only available in HTTP mode
                 print("\n--- read_skill_file ---")
                 print("ℹ️  Not available in Local mode (use --http for Remote mode)")

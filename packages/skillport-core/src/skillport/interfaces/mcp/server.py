@@ -5,6 +5,7 @@ from typing import Literal
 from fastmcp import FastMCP
 
 from skillport.interfaces.mcp.instructions import build_xml_instructions
+from skillport.interfaces.mcp.prompts import register_prompts
 from skillport.interfaces.mcp.tools import register_tools
 from skillport.modules.indexing import build_index, should_reindex
 from skillport.shared.config import Config
@@ -65,6 +66,7 @@ def create_mcp_server(*, config: Config, is_remote: bool = False) -> FastMCP:
 
     mcp = FastMCP("skillport", version=__version__, instructions=instructions)
     register_tools(mcp, config, is_remote=is_remote)
+    register_prompts(mcp, config)
 
     return mcp
 
