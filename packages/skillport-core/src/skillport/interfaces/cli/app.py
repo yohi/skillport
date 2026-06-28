@@ -60,7 +60,7 @@ def main(
         is_eager=True,
         help="Show version and exit",
     ),
-    skills_dir: Path | None = typer.Option(
+    skills_dir: list[Path] | None = typer.Option(
         None,
         "--skills-dir",
         help="Override skills directory (CLI > env > default)",
@@ -73,10 +73,10 @@ def main(
     # Build base config and apply CLI overrides (CLI > env/.skillportrc > default)
     overrides = {}
     if skills_dir:
-        overrides["skills_dir"] = skills_dir.expanduser().resolve()
+        overrides["skills_dirs"] = [d.expanduser().resolve() for d in skills_dir]
     # Only inject project-config skills_dir when env/CLI haven't set it
     if not os.getenv("SKILLPORT_SKILLS_DIR") and not skills_dir:
-        overrides.setdefault("skills_dir", project_config.skills_dir)
+        overrides.setdefault("skills_dirs", project_config.skills_dirs)
 
     config = Config(**overrides) if overrides else Config()
     ctx.obj = config

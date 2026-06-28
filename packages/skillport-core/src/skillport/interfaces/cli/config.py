@@ -33,14 +33,18 @@ class ProjectConfig:
     """Project-level configuration from .skillportrc or pyproject.toml.
 
     Attributes:
-        skills_dir: Path to skills directory.
+        skills_dirs: Paths to skills directories.
         instructions: List of instruction files to update on sync.
         source: Where the config was loaded from (for display).
     """
 
-    skills_dir: Path
+    skills_dirs: list[Path]
     instructions: list[str]
     source: str  # e.g., ".skillportrc", "pyproject.toml", "default"
+
+    @property
+    def skills_dir(self) -> Path:
+        return self.skills_dirs[0]
 
     @classmethod
     def from_skillportrc(cls, path: Path) -> Optional["ProjectConfig"]:
@@ -65,17 +69,20 @@ class ProjectConfig:
         if not skills_dir:
             return None
 
-        # Resolve relative paths from config file location
-        skills_path = _expanduser_cross_platform(str(skills_dir))
-        if not skills_path.is_absolute():
-            skills_path = (path.parent / skills_path).resolve()
+        raw_dirs = skills_dir if isinstance(skills_dir, list) else [skills_dir]
+        skills_paths = []
+        for rdir in raw_dirs:
+            skills_path = _expanduser_cross_platform(str(rdir))
+            if not skills_path.is_absolute():
+                skills_path = (path.parent / skills_path).resolve()
+            skills_paths.append(skills_path)
 
         instructions = data.get("instructions", [])
         if isinstance(instructions, str):
             instructions = [instructions]
 
         return cls(
-            skills_dir=skills_path,
+            skills_dirs=skills_paths,
             instructions=instructions,
             source=".skillportrc",
         )
@@ -113,17 +120,20 @@ class ProjectConfig:
         if not skills_dir:
             return None
 
-        # Resolve relative paths from config file location
-        skills_path = _expanduser_cross_platform(str(skills_dir))
-        if not skills_path.is_absolute():
-            skills_path = (path.parent / skills_path).resolve()
+        raw_dirs = skills_dir if isinstance(skills_dir, list) else [skills_dir]
+        skills_paths = []
+        for rdir in raw_dirs:
+            skills_path = _expanduser_cross_platform(str(rdir))
+            if not skills_path.is_absolute():
+                skills_path = (path.parent / skills_path).resolve()
+            skills_paths.append(skills_path)
 
         instructions = tool_config.get("instructions", [])
         if isinstance(instructions, str):
             instructions = [instructions]
 
         return cls(
-            skills_dir=skills_path,
+            skills_dirs=skills_paths,
             instructions=instructions,
             source="pyproject.toml",
         )
@@ -139,8 +149,21 @@ class ProjectConfig:
         if not skills_dir:
             return None
 
+        raw_dirs = []
+        raw_str = skills_dir.strip()
+        if raw_str.startswith("["):
+            try:
+                import json
+                raw_dirs = [str(x).strip() for x in json.loads(raw_str)]
+            except Exception:
+                raw_dirs = [x.strip() for x in raw_str.split(",") if x.strip()]
+        else:
+            raw_dirs = [x.strip() for x in raw_str.split(",") if x.strip()]
+
+        skills_paths = [_expanduser_cross_platform(d).resolve() for d in raw_dirs]
+
         return cls(
-            skills_dir=_expanduser_cross_platform(skills_dir).resolve(),
+            skills_dirs=skills_paths,
             instructions=[],  # Env var doesn't specify instructions
             source="environment",
         )
@@ -153,7 +176,7 @@ class ProjectConfig:
             ProjectConfig with default values.
         """
         return cls(
-            skills_dir=(Path.home() / ".skillport" / "skills").resolve(),
+            skills_dirs=[(Path.home() / ".skillport" / "skills").resolve()],
             instructions=["AGENTS.md"],
             source="default",
         )

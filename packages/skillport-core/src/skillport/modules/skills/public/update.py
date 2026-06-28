@@ -50,7 +50,7 @@ def detect_local_modification(skill_id: str, *, config: Config) -> bool:
     if not stored_hash:
         return False
 
-    skill_path = config.skills_dir / skill_id
+    skill_path = config.get_skill_path(skill_id)
     current_hash = compute_content_hash(skill_path)
 
     return stored_hash != current_hash
@@ -83,7 +83,7 @@ def check_update_available(skill_id: str, *, config: Config) -> dict[str, Any]:
         return {"available": False, "reason": source_reason, "origin": origin, "new_commit": ""}
 
     installed_hash, installed_reason = compute_content_hash_with_reason(
-        config.skills_dir / skill_id
+        config.get_skill_path(skill_id)
     )
     if installed_reason:
         return {
@@ -119,7 +119,7 @@ def update_skill(
     dry_run: bool = False,
 ) -> UpdateResult:
     """Update a single skill from its original source."""
-    skill_path = config.skills_dir / skill_id
+    skill_path = config.get_skill_path(skill_id)
     if not skill_path.exists():
         return UpdateResult(
             success=False, skill_id=skill_id, message=f"Skill '{skill_id}' not found"
@@ -232,7 +232,7 @@ class UpdateContext:
 
     @property
     def dest_path(self) -> Path:
-        return self.config.skills_dir / self.skill_id
+        return self.config.get_skill_path(self.skill_id)
 
 
 # =============================================================================

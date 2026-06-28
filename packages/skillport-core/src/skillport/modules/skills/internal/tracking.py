@@ -19,28 +19,31 @@ from .origin import get_all_origins
 SCAN_EXCLUDE_NAMES = {"__pycache__", "node_modules"}
 
 
-def _scan_installed_skill_ids(skills_dir: Path) -> set[str]:
+def _scan_installed_skill_ids(skills_dir: list[Path] | Path) -> set[str]:
     """Scan skills_dir and return installed skill IDs (FS-based, index-independent).
 
     Skill ID is the relative path from skills_dir (e.g., "my-skill", "ns/my-skill").
     Hidden directories (.git, .venv, etc.) and heavy directories (node_modules, etc.)
     are skipped.
     """
-    if not skills_dir.exists():
-        return set()
+    if isinstance(skills_dir, Path):
+        skills_dir = [skills_dir]
 
     result: set[str] = set()
-    for skill_md in skills_dir.rglob("SKILL.md"):
-        skill_dir = skill_md.parent
-        rel_parts = skill_dir.relative_to(skills_dir).parts
-
-        # Skip hidden directories and excluded directories
-        if any(part.startswith(".") or part in SCAN_EXCLUDE_NAMES for part in rel_parts):
+    for sdir in skills_dir:
+        if not sdir.exists():
             continue
+        for skill_md in sdir.rglob("SKILL.md"):
+            skill_dir = skill_md.parent
+            rel_parts = skill_dir.relative_to(sdir).parts
 
-        # Normalize path separator to "/" for cross-platform consistency
-        skill_id = "/".join(rel_parts)
-        result.add(skill_id)
+            # Skip hidden directories and excluded directories
+            if any(part.startswith(".") or part in SCAN_EXCLUDE_NAMES for part in rel_parts):
+                continue
+
+            # Normalize path separator to "/" for cross-platform consistency
+            skill_id = "/".join(rel_parts)
+            result.add(skill_id)
 
     return result
 
@@ -51,7 +54,7 @@ def scan_installed_skill_ids(*, config: Config) -> set[str]:
     Returns:
         Set of skill IDs (relative paths from skills_dir).
     """
-    return _scan_installed_skill_ids(config.skills_dir)
+    return _scan_installed_skill_ids(config.skills_dirs)
 
 
 def get_tracked_skill_ids(*, config: Config) -> set[str]:
@@ -74,7 +77,7 @@ def get_tracked_skill_ids(*, config: Config) -> set[str]:
             tracked.add(skill_id)
             continue
         # Only include entries that match the current skills_dir
-        if Path(origin_skills_dir).resolve() == config.skills_dir:
+        if Path(origin_skills_dir).resolve() in [p.resolve() for p in config.skills_dirs]:
             tracked.add(skill_id)
 
     return tracked

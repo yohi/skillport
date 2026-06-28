@@ -15,28 +15,32 @@ SCAN_EXCLUDE_NAMES = {"__pycache__", "node_modules"}
 MAX_DEPTH = 2
 
 
-def _iter_skill_dirs(skills_dir: Path) -> Iterable[tuple[str, Path]]:
-    if not skills_dir.exists():
-        return
+def _iter_skill_dirs(skills_dir: list[Path] | Path) -> Iterable[tuple[str, Path]]:
+    if isinstance(skills_dir, Path):
+        skills_dir = [skills_dir]
 
     seen: set[str] = set()
-    for skill_md in skills_dir.rglob("SKILL.md"):
-        skill_dir = skill_md.parent
-        rel_parts = skill_dir.relative_to(skills_dir).parts
-
-        if any(part.startswith(".") or part in SCAN_EXCLUDE_NAMES for part in rel_parts):
-            continue
-        if len(rel_parts) == 0 or len(rel_parts) > MAX_DEPTH:
+    for sdir in skills_dir:
+        if not sdir.exists():
             continue
 
-        skill_id = "/".join(rel_parts)
-        if skill_id in seen:
-            continue
-        seen.add(skill_id)
-        yield skill_id, skill_dir
+        for skill_md in sdir.rglob("SKILL.md"):
+            skill_dir = skill_md.parent
+            rel_parts = skill_dir.relative_to(sdir).parts
+
+            if any(part.startswith(".") or part in SCAN_EXCLUDE_NAMES for part in rel_parts):
+                continue
+            if len(rel_parts) == 0 or len(rel_parts) > MAX_DEPTH:
+                continue
+
+            skill_id = "/".join(rel_parts)
+            if skill_id in seen:
+                continue
+            seen.add(skill_id)
+            yield skill_id, skill_dir
 
 
-def iter_skill_dirs(skills_dir: Path) -> Iterable[tuple[str, Path]]:
+def iter_skill_dirs(skills_dir: list[Path] | Path) -> Iterable[tuple[str, Path]]:
     """Yield skill IDs and directories discovered on disk (no filtering)."""
     yield from _iter_skill_dirs(skills_dir)
 
@@ -118,7 +122,19 @@ def load_skill_fs(skill_id: str, *, config: Config) -> SkillDetail:
     """Load a skill from filesystem by ID (no index dependency)."""
     if len(Path(skill_id).parts) > MAX_DEPTH:
         raise SkillNotFoundError(skill_id)
-    skill_dir = resolve_inside(config.skills_dir, skill_id)
+    skill_dir = None
+    for root in config.skills_dir:
+        try:
+            candidate = resolve_inside(root, skill_id)
+            if candidate.exists() and candidate.is_dir():
+                skill_dir = candidate
+                break
+        except Exception:
+            continue
+
+    if skill_dir is None:
+        raise SkillNotFoundError(skill_id)
+
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.exists():
         raise SkillNotFoundError(skill_id)
